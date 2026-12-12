@@ -15,6 +15,7 @@ export interface CategoryResponse {
   id: string;
   name: string;
   imageUrl: string;
+  backgroundImage: string;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -33,6 +34,7 @@ export class CategoriesService {
     const category = await this.categoryModel.create({
       name: dto.name,
       imageUrl: dto.imageUrl ?? '',
+      backgroundImage: dto.backgroundImage ?? '',
       isActive: dto.isActive ?? true,
     });
     return this.toResponse(category);
@@ -69,8 +71,13 @@ export class CategoriesService {
   }
 
   async update(id: string, dto: UpdateCategoryDto): Promise<CategoryResponse> {
+    const update: Record<string, unknown> = { ...dto };
+    if (dto.backgroundImage === null) {
+      update.backgroundImage = '';
+    }
+
     const category = await this.categoryModel
-      .findByIdAndUpdate(parseObjectId(id, 'categoryId'), dto, {
+      .findByIdAndUpdate(parseObjectId(id, 'categoryId'), update, {
         new: true,
         runValidators: true,
       })
@@ -99,6 +106,7 @@ export class CategoriesService {
       id: category.id,
       name: category.name,
       imageUrl: category.imageUrl,
+      backgroundImage: category.backgroundImage ?? '',
       isActive: category.isActive,
       createdAt: category.createdAt,
       updatedAt: category.updatedAt,

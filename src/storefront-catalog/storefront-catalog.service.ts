@@ -37,6 +37,7 @@ export class StorefrontCatalogService {
       id: category.id,
       name: category.name,
       imageUrl: category.imageUrl,
+      backgroundImage: category.backgroundImage ?? '',
       slug: slugify(category.name),
     }));
   }

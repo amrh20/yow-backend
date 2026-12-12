@@ -14,6 +14,9 @@ export class Category {
   @Prop({ default: '' })
   imageUrl: string;
 
+  @Prop({ type: String, default: '' })
+  backgroundImage: string;
+
   @Prop({ required: true, default: true })
   isActive: boolean;
 }
