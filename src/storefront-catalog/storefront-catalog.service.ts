@@ -72,7 +72,7 @@ export class StorefrontCatalogService {
     let cursor = this.productModel
       .find(filter)
       .sort(sortSpec(query.sort))
-      .populate('categoryId', 'name');
+      .populate('categoryId', 'name backgroundImage');
     if (limit != null && !priceSort) {
       cursor = cursor.limit(limit);
     }
@@ -105,7 +105,7 @@ export class StorefrontCatalogService {
   async getProduct(id: string) {
     const product = await this.productModel
       .findOne({ _id: parseObjectId(id, 'productId'), isAvailable: true })
-      .populate('categoryId', 'name')
+      .populate('categoryId', 'name backgroundImage')
       .exec();
     if (!product) {
       throw new NotFoundException('Product not found');
@@ -163,6 +163,7 @@ export class StorefrontCatalogService {
         product.media[0]?.url ??
         '',
       category: categoryName(product.categoryId),
+      backgroundImage: categoryBackgroundImage(product.categoryId),
       price: product.price,
       finalPrice: promotion.finalPrice,
       isNewProduct: product.isNewProduct,
@@ -187,6 +188,7 @@ export class StorefrontCatalogService {
       name: product.name,
       categoryId: product.categoryId ? String(product.categoryId) : null,
       category: categoryName(product.categoryId),
+      backgroundImage: categoryBackgroundImage(product.categoryId),
       price: product.price,
       finalPrice: promotion.finalPrice,
       description: product.description,
@@ -289,6 +291,14 @@ function categoryName(value: unknown): string {
   if (value && typeof value === 'object' && 'name' in value) {
     const name = value.name;
     return typeof name === 'string' ? name : '';
+  }
+  return '';
+}
+
+function categoryBackgroundImage(value: unknown): string {
+  if (value && typeof value === 'object' && 'backgroundImage' in value) {
+    const backgroundImage = value.backgroundImage;
+    return typeof backgroundImage === 'string' ? backgroundImage : '';
   }
   return '';
 }
