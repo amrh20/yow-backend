@@ -97,6 +97,9 @@ export class Customer {
 
   @Prop({ required: true, default: 0, min: 0 })
   discountAmount: number;
+
+  @Prop({ required: true, default: false })
+  isBlocked: boolean;
 }
 
 export const CustomerSchema = SchemaFactory.createForClass(Customer);

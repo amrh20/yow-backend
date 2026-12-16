@@ -52,6 +52,7 @@ export class StorefrontAuthService {
     ) {
       throw new UnauthorizedException('Invalid mobile number or password');
     }
+    this.customersService.assertNotBlocked(customer);
     return this.issueTokens(customer);
   }
 
@@ -68,6 +69,7 @@ export class StorefrontAuthService {
     if (!customer || !tokenHashesMatch(refreshToken, customer.refreshTokenHash)) {
       throw new UnauthorizedException();
     }
+    this.customersService.assertNotBlocked(customer);
     return this.issueTokens(customer);
   }
 

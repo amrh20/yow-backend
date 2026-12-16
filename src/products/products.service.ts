@@ -79,7 +79,7 @@ interface ProductPersistence {
   }>;
   combinations: Array<{
     _id: Types.ObjectId;
-    sku: string;
+    sku: string | null;
     skuMapping: Record<string, string>;
     price: number;
     costPrice: number;

@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { CustomersService } from '../../customers/customers.service';
 
 export const CUSTOMER_JWT_STRATEGY = 'customer-jwt';
 
@@ -22,7 +23,10 @@ export class CustomerJwtStrategy extends PassportStrategy(
   Strategy,
   CUSTOMER_JWT_STRATEGY,
 ) {
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly customersService: CustomersService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -30,13 +34,25 @@ export class CustomerJwtStrategy extends PassportStrategy(
     });
   }
 
-  validate(payload: CustomerJwtPayload): AuthenticatedCustomer {
+  async validate(payload: CustomerJwtPayload): Promise<AuthenticatedCustomer> {
     if (payload.type !== 'customer' || payload.tokenUse === 'refresh') {
       throw new UnauthorizedException();
     }
+
+    let customer;
+    try {
+      customer = await this.customersService.findById(payload.sub);
+    } catch {
+      throw new UnauthorizedException();
+    }
+
+    if (customer.isBlocked) {
+      throw new UnauthorizedException('Account is blocked');
+    }
+
     return {
-      customerId: payload.sub,
-      mobileNumber: payload.mobileNumber,
+      customerId: customer.id,
+      mobileNumber: customer.mobileNumber,
     };
   }
 }

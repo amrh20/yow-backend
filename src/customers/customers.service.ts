@@ -1,14 +1,17 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
-import { Model, Types } from 'mongoose';
+import { Model, QueryFilter, Types } from 'mongoose';
+import { resolvePagination } from '../common/dto/pagination-query.dto';
 import { isDuplicateKeyError } from '../common/utils/mongo';
 import { parseObjectId } from '../common/utils/object-id';
+import { ListAdminCustomersQueryDto } from './dto/list-admin-customers-query.dto';
 import {
   Customer,
   CustomerAddress,
@@ -38,6 +41,18 @@ export interface PublicCustomer {
     longitude: number | null;
     isDefault: boolean;
   }>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AdminCustomer {
+  id: string;
+  fullName: string;
+  firstName: string;
+  lastName: string;
+  mobileNumber: string;
+  isBlocked: boolean;
+  addressesCount: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -120,8 +135,82 @@ export class CustomersService {
     return customer;
   }
 
+  assertNotBlocked(customer: Pick<CustomerDocument, 'isBlocked'>): void {
+    if (customer.isBlocked) {
+      throw new ForbiddenException('Account is blocked');
+    }
+  }
+
+  async findAllAdmin(query: ListAdminCustomersQueryDto) {
+    const { page, pageSize, skip } = resolvePagination(query);
+    const filter: QueryFilter<CustomerDocument> = {};
+
+    if (query.isBlocked !== undefined) {
+      filter.isBlocked = query.isBlocked;
+    }
+
+    const search = query.search?.trim();
+    if (search) {
+      const regex = { $regex: escapeRegex(search), $options: 'i' };
+      filter.$or = [{ fullName: regex }, { mobileNumber: regex }];
+    }
+
+    const [items, total] = await Promise.all([
+      this.customerModel
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(pageSize)
+        .exec(),
+      this.customerModel.countDocuments(filter).exec(),
+    ]);
+
+    return {
+      items: items.map((customer) => this.toAdminCustomer(customer)),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  async findOneAdmin(customerId: string): Promise<AdminCustomer> {
+    const customer = await this.customerModel
+      .findById(parseObjectId(customerId, 'customerId'))
+      .exec();
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+    return this.toAdminCustomer(customer);
+  }
+
+  async setBlocked(
+    customerId: string,
+    isBlocked: boolean,
+  ): Promise<AdminCustomer> {
+    const update: {
+      isBlocked: boolean;
+      refreshTokenHash?: null;
+    } = { isBlocked };
+    if (isBlocked) {
+      update.refreshTokenHash = null;
+    }
+
+    const customer = await this.customerModel
+      .findByIdAndUpdate(
+        parseObjectId(customerId, 'customerId'),
+        { $set: update },
+        { new: true },
+      )
+      .exec();
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+    return this.toAdminCustomer(customer);
+  }
+
   async getPublicProfile(customerId: string): Promise<PublicCustomer> {
     const customer = await this.findById(customerId);
+    this.assertNotBlocked(customer);
     return this.toPublicCustomer(customer);
   }
 
@@ -311,6 +400,21 @@ export class CustomersService {
       updatedAt: customer.updatedAt,
     };
   }
+
+  toAdminCustomer(customer: CustomerDocument): AdminCustomer {
+    const { firstName, lastName } = splitFullName(customer.fullName);
+    return {
+      id: customer.id,
+      fullName: customer.fullName,
+      firstName,
+      lastName,
+      mobileNumber: customer.mobileNumber,
+      isBlocked: Boolean(customer.isBlocked),
+      addressesCount: customer.addresses?.length ?? 0,
+      createdAt: customer.createdAt,
+      updatedAt: customer.updatedAt,
+    };
+  }
 }
 
 function splitFullName(fullName: string): {
@@ -322,4 +426,8 @@ function splitFullName(fullName: string): {
     firstName: parts[0] ?? '',
     lastName: parts.slice(1).join(' '),
   };
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
