@@ -220,7 +220,7 @@ export class ProductsService {
             ]
           : product.combinations.map((combination) => ({
               combinationId: String(combination._id),
-              sku: combination.sku,
+              sku: combination.sku ?? '',
               name: this.combinationLabel(product, combination),
               price: resolvePromotionPrice(combination.price, product)
                 .finalPrice,
@@ -310,19 +310,27 @@ export class ProductsService {
       ]),
     );
     const existingCombinationIds = new Map(
-      (existing?.combinations ?? []).map((combination) => [
-        combination.sku,
-        combination._id,
-      ]),
+      (existing?.combinations ?? []).map((combination) => {
+        const mapping = mapToRecord(combination.skuMapping);
+        const mappingKey = variantNames
+          .map((name) => mapping[name] ?? '')
+          .join('\u0000');
+        return [mappingKey, combination._id] as const;
+      }),
     );
     const seenSkus = new Set<string>();
     const seenMappings = new Set<string>();
     const combinations = dto.combinations.map((combination) => {
-      const sku = combination.sku.trim();
-      if (seenSkus.has(sku)) {
-        throw new BadRequestException('Combination SKUs must be unique');
+      const sku =
+        typeof combination.sku === 'string' && combination.sku.trim().length > 0
+          ? combination.sku.trim()
+          : null;
+      if (sku) {
+        if (seenSkus.has(sku)) {
+          throw new BadRequestException('Combination SKUs must be unique');
+        }
+        seenSkus.add(sku);
       }
-      seenSkus.add(sku);
 
       const skuMapping = this.normalizeMapping(
         combination.skuMapping,
@@ -338,7 +346,7 @@ export class ProductsService {
       seenMappings.add(mappingKey);
 
       return {
-        _id: existingCombinationIds.get(sku) ?? new Types.ObjectId(),
+        _id: existingCombinationIds.get(mappingKey) ?? new Types.ObjectId(),
         sku,
         skuMapping,
         price: combination.price,
@@ -349,9 +357,9 @@ export class ProductsService {
     });
 
     const sku = hasVariants ? null : simpleSku;
-    const skus = sku
-      ? [sku]
-      : combinations.map((combination) => combination.sku);
+    const skus = (
+      sku ? [sku] : combinations.map((combination) => combination.sku)
+    ).filter((value): value is string => !!value && value.length > 0);
     await this.assertSkusAvailable(skus, existing?._id);
 
     const saleDiscountType =

@@ -722,7 +722,7 @@ export class OrdersService {
           `Combination not found for ${product.name}`,
         );
       }
-      if (combination.sku !== item.sku) {
+      if ((combination.sku ?? '') !== (item.sku ?? '')) {
         throw new BadRequestException(
           `SKU does not match the selected combination`,
         );

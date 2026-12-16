@@ -113,12 +113,16 @@ export class VariantGroupDto {
 }
 
 export class CombinationDto {
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    }
+    return value ?? null;
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  sku: string;
+  sku?: string | null;
 
   @Validate(SkuMappingConstraint)
   skuMapping: Record<string, string>;

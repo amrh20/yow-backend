@@ -66,8 +66,8 @@ export const VariantGroupSchema = SchemaFactory.createForClass(VariantGroup);
 export class ProductCombination {
   _id?: Types.ObjectId;
 
-  @Prop({ required: true, trim: true })
-  sku: string;
+  @Prop({ required: false, trim: true, default: null, type: String })
+  sku: string | null;
 
   @Prop({ type: Map, of: String, required: true })
   skuMapping: Map<string, string>;

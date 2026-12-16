@@ -462,7 +462,7 @@ export class StorefrontCartService {
       .join(' / ');
 
     return {
-      sku: combination.sku,
+      sku: combination.sku ?? '',
       variantName,
       unitPrice: resolvePromotionPrice(combination.price, product).finalPrice,
     };

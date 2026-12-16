@@ -80,26 +80,31 @@ export class StorefrontCatalogService {
     const products = await cursor.exec();
 
     let items = products.map((product) => this.toListItem(product));
+    const facets = buildCatalogFacets(items);
     if (query.saleOnly || query.promotionsOnly) {
       items = items.filter(
         (item) => item.isHotDealActive || item.isSaleActive,
       );
     }
+
+    if (query.minRating != null) {
+      items = items.filter(
+        (item) => (item.averageRating ?? 0) >= query.minRating!,
+      );
+    }
+    if (query.minPrice != null) {
+      items = items.filter((item) => item.finalPrice >= query.minPrice!);
+    }
+    if (query.maxPrice != null) {
+      items = items.filter((item) => item.finalPrice <= query.maxPrice!);
+    }
+
+    items = sortStorefrontItems(items, query.sort);
     if (query.limit) {
       items = items.slice(0, query.limit);
     }
-    if (priceSort) {
-      items.sort((a, b) =>
-        query.sort === 'price_asc'
-          ? a.finalPrice - b.finalPrice
-          : b.finalPrice - a.finalPrice,
-      );
-      if (limit != null) {
-        items = items.slice(0, limit);
-      }
-    }
 
-    return { items };
+    return { items, facets };
   }
 
   async getProduct(id: string) {
@@ -311,9 +316,48 @@ function slugify(name: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+const RATING_FILTERS = [4.5, 4, 3, 2, 1] as const;
+
+function buildCatalogFacets(
+  items: Array<{ finalPrice: number; averageRating?: number }>,
+) {
+  const prices = items.map((item) => item.finalPrice);
+  return {
+    minPrice: prices.length ? Math.min(...prices) : 0,
+    maxPrice: prices.length ? Math.max(...prices) : 0,
+    ratings: RATING_FILTERS.map((min) => ({
+      min,
+      count: items.filter((item) => (item.averageRating ?? 0) >= min).length,
+    })),
+  };
+}
+
+function sortStorefrontItems<
+  T extends { finalPrice: number; averageRating?: number; isBestSeller?: boolean },
+>(items: T[], sort?: StorefrontProductSort): T[] {
+  const copy = [...items];
+  if (sort === 'price_asc') {
+    return copy.sort((a, b) => a.finalPrice - b.finalPrice);
+  }
+  if (sort === 'price_desc') {
+    return copy.sort((a, b) => b.finalPrice - a.finalPrice);
+  }
+  return copy.sort((a, b) => {
+    const best = Number(Boolean(b.isBestSeller)) - Number(Boolean(a.isBestSeller));
+    if (best !== 0) {
+      return best;
+    }
+    const rating = (b.averageRating ?? 0) - (a.averageRating ?? 0);
+    if (rating !== 0) {
+      return rating;
+    }
+    return 0;
+  });
+}
+
 function sortSpec(sort?: StorefrontProductSort): Record<string, 1 | -1> {
   if (sort === 'featured') {
-    return { isNewProduct: -1, createdAt: -1 };
+    return { isBestSeller: -1, averageRating: -1, createdAt: -1 };
   }
   return { createdAt: -1 };
 }
